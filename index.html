@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Showwatch – theatre & movie alerts</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f6f4f1;--card:#fff;--ink:#1b1a1f;--mute:#6d6a75;--line:#e4e0da;--acc:#d6336c;--accink:#fff;--ok:#1a8f5a}
+@media (prefers-color-scheme:dark){:root{--bg:#121116;--card:#1c1b22;--ink:#f1eff5;--mute:#9a97a6;--line:#2b2a33;--acc:#ff5c8a;--accink:#1a0710;--ok:#4cd694}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+main{max-width:860px;margin:0 auto;padding:16px 16px 80px}
+h1{font-size:26px;margin:4px 0 2px;letter-spacing:-.5px}
+h2{font-size:13px;text-transform:uppercase;letter-spacing:1.2px;color:var(--mute);margin:28px 0 10px}
+.sub,.note{color:var(--mute);margin:0 0 6px}.note{font-size:12.5px;margin-top:8px}
+input,select{padding:11px 12px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;min-width:0}
+.bar{display:flex;gap:8px;flex-wrap:wrap}.bar input{flex:1 1 200px}
+.btn{border:0;background:var(--acc);color:var(--accink);font:inherit;font-weight:700;padding:11px 16px;border-radius:12px;cursor:pointer}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:4px 0 8px;scrollbar-width:none}.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:99px;padding:7px 14px;font:inherit;font-size:14px;cursor:pointer}
+.chip.on{background:var(--acc);color:var(--accink);border-color:var(--acc);font-weight:600}
+.list{display:grid;gap:8px;margin-top:10px;max-height:340px;overflow-y:auto}
+.th{background:var(--card);border:2px solid var(--line);border-radius:14px;padding:10px 12px;text-align:left;color:inherit;font:inherit;cursor:pointer;display:flex;justify-content:space-between;gap:10px}
+.th.on{border-color:var(--acc)}.th small{color:var(--mute);display:block}.th span{white-space:nowrap;color:var(--mute);font-size:13px}
+.sel{background:var(--card);border:1px solid var(--ok);border-radius:12px;padding:10px 12px;margin-top:10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:12px}
+.mv{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;cursor:pointer;text-align:left;padding:0;color:inherit;font:inherit}
+.poster{aspect-ratio:2/3;background:#444 center/cover;display:flex;align-items:center;justify-content:center;color:#ddd;font-size:13px;padding:8px;text-align:center}
+.mi{padding:8px 10px 10px;font-size:12.5px;color:var(--mute)}.mi b{color:var(--ink);display:block;font-size:14px;line-height:1.2}
+.al{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:8px;display:flex;gap:10px;align-items:center;justify-content:space-between}
+.al.ready{border-color:var(--ok)}.st{font-size:13px;color:var(--mute)}.al.ready .st{color:var(--ok);font-weight:700}
+.x{background:none;border:0;color:var(--mute);font-size:24px;cursor:pointer}
+.set{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.alarm{position:fixed;inset:0;display:none;z-index:20;background:var(--acc);color:var(--accink);align-items:center;justify-content:center;text-align:center;padding:24px;flex-direction:column;gap:12px;animation:fl .7s infinite alternate}
+.alarm.show{display:flex}@keyframes fl{to{filter:brightness(1.25)}}
+.alarm h2{font-size:32px;margin:0;color:inherit;text-transform:none;letter-spacing:-.5px}
+.alarm .btn{background:var(--accink);color:var(--acc)}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:99px;font-size:14px;display:none;z-index:30;max-width:90%}
+footer{margin-top:40px;font-size:12px;color:var(--mute)}
+</style>
+</head>
+<body>
+<main>
+  <h1>🎟️ Showwatch</h1>
+  <p class="sub">Find any cinema in the world, pick a movie, and get an alarm when it’s on.</p>
+
+  <h2>1 · Your theatre</h2>
+  <div class="bar">
+    <input id="place" placeholder="City, address or area (e.g. Shibuya, Tokyo)" aria-label="Location">
+    <select id="radius"><option value="5000">5 km</option><option value="10000" selected>10 km</option><option value="25000">25 km</option><option value="50000">50 km</option></select>
+    <button class="btn" id="go">Search</button>
+    <button class="btn ghost" id="near">📍 Near me</button>
+  </div>
+  <div class="note" id="where"></div>
+  <input id="tf" placeholder="Filter theatres by name…" aria-label="Filter theatres" style="width:100%;margin-top:8px;display:none">
+  <div class="list" id="theatres"></div>
+  <div class="sel" id="chosen" style="display:none"></div>
+
+  <h2>2 · Choose a movie</h2>
+  <div class="chips" id="modes"></div>
+  <div class="chips" id="genres"></div>
+  <input id="q" type="search" placeholder="Search movies…" aria-label="Search movies" style="width:100%;margin-bottom:12px">
+  <div class="grid" id="movies"></div>
+  <p class="note" id="mnote"></p>
+  <button class="btn ghost" id="more" style="display:none;margin-top:10px">Load more</button>
+
+  <h2>3 · Your alerts</h2>
+  <div id="alerts"></div>
+
+  <h2>Alarm settings</h2>
+  <div class="set">
+    <label>Sound <select id="tone"><option value="siren">Siren</option><option value="beep">Beeps</option><option value="chime">Chime</option></select></label>
+    <label><input type="checkbox" id="snd" checked> Sound on</label>
+    <button class="btn ghost" id="test">Test alarm</button>
+  </div>
+  <p class="note">Keep this tab open: it checks every minute and rings when a movie’s theatrical release date arrives in your theatre’s country. Allow notifications to also get a popup.</p>
+  <footer>Theatre data © OpenStreetMap contributors. This product uses the TMDB API but is not endorsed or certified by TMDB.</footer>
+</main>
+
+<div class="alarm" id="alarm" role="alertdialog" aria-live="assertive">
+  <div style="font-size:56px">🔔</div>
+  <h2 id="aT"></h2><div id="aS" style="font-size:18px"></div>
+  <div style="display:flex;gap:10px;margin-top:10px"><button class="btn" id="aStop">Stop alarm</button><button class="btn" id="aSnz">Snooze 1 min</button></div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function api(p,params={}){const u=new URL(p,location.origin);for(const[k,v]of Object.entries(params))if(v!==''&&v!=null)u.searchParams.set(k,v);const r=await fetch(u);const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||r.statusText);return d}
+function toast(t){const e=$('#toast');e.textContent=t;e.style.display='block';clearTimeout(toast.k);toast.k=setTimeout(()=>e.style.display='none',2800)}
+
+let S={loc:null,found:[],theatre:null,mode:'now',genre:'',q:'',page:1,total:1,movies:[],genres:[],watches:[],tone:'siren',snd:true};
+let ctx=null,ringTimer=null,ringing=null;
+function save(){try{localStorage.setItem('showwatch2',JSON.stringify({theatre:S.theatre,loc:S.loc,watches:S.watches,tone:S.tone,snd:S.snd}))}catch(e){}}
+function load(){try{const d=JSON.parse(localStorage.getItem('showwatch2')||'null');if(d)Object.assign(S,{theatre:d.theatre||null,loc:d.loc||null,watches:d.watches||[],tone:d.tone||'siren',snd:d.snd!==false})}catch(e){}}
+const region=()=>(S.theatre&&S.theatre.country)||(S.loc&&S.loc.country)||'US';
+
+/* ---------- theatres ---------- */
+async function findTheatres(lat,lon,country,label){
+  $('#where').textContent='Searching cinemas…';$('#theatres').innerHTML='';
+  try{
+    const d=await api('/api/theatres',{lat,lon,radius:$('#radius').value,country});
+    S.loc={lat,lon,country:d.country,label};S.found=d.theatres;save();
+    $('#where').textContent=`${d.theatres.length} cinema${d.theatres.length===1?'':'s'} near ${label} (${d.country||'?'})`;
+    $('#tf').style.display=d.theatres.length>6?'block':'none';$('#tf').value='';
+    renderTheatres();loadMovies(true);
+  }catch(e){$('#where').textContent='Couldn’t load theatres: '+e.message}
+}
+function renderTheatres(){
+  const f=$('#tf').value.toLowerCase();
+  const list=S.found.filter(t=>t.name.toLowerCase().includes(f));
+  $('#theatres').innerHTML=list.map(t=>`<button class="th ${S.theatre&&S.theatre.id===t.id?'on':''}" data-id="${esc(t.id)}"><div><b>${esc(t.name)}</b><small>${esc(t.addr||'Address not mapped')}</small></div><span>${t.dist.toFixed(1)} km</span></button>`).join('')||(S.found.length?'<p class="sub">No theatre matches that name.</p>':'');
+  $('#theatres').querySelectorAll('.th').forEach(b=>b.onclick=()=>{S.theatre=S.found.find(t=>t.id===b.dataset.id);save();renderTheatres();renderChosen();loadMovies(true);toast('Theatre selected')});
+}
+function renderChosen(){
+  const t=S.theatre,e=$('#chosen');
+  if(!t){e.style.display='none';return}
+  e.style.display='block';
+  e.innerHTML=`✅ <b>${esc(t.name)}</b> · ${esc(t.addr||'')} ${t.website&&/^https?:\/\//.test(t.website)?` · <a href="${esc(t.website)}" target="_blank" rel="noopener">website</a>`:''}`;
+}
+$('#go').onclick=async()=>{
+  const q=$('#place').value.trim();if(!q)return;
+  $('#where').textContent='Finding place…';
+  try{const r=await api('/api/geocode',{q});if(!r.length){$('#where').textContent='Place not found.';return}
+    const p=r[0];findTheatres(p.lat,p.lon,p.country,p.name.split(',').slice(0,2).join(','))}
+  catch(e){$('#where').textContent='Search failed: '+e.message}
+};
+$('#place').onkeydown=e=>{if(e.key==='Enter')$('#go').click()};
+$('#near').onclick=()=>{
+  if(!navigator.geolocation)return toast('Location isn’t available in this browser');
+  navigator.geolocation.getCurrentPosition(p=>findTheatres(p.coords.latitude,p.coords.longitude,'','your location'),()=>toast('Location permission denied'),{timeout:10000});
+};
+$('#tf').oninput=renderTheatres;
+
+/* ---------- movies ---------- */
+const MODES=[['now','Now playing'],['soon','Coming soon']];
+function renderModes(){
+  $('#modes').innerHTML=MODES.map(([k,l])=>`<button class="chip ${S.mode===k&&!S.q?'on':''}" data-k="${k}">${l}</button>`).join('');
+  $('#modes').querySelectorAll('.chip').forEach(b=>b.onclick=()=>{S.mode=b.dataset.k;S.q='';$('#q').value='';renderModes();loadMovies(true)});
+  $('#genres').innerHTML=[{id:'',name:'All'},...S.genres].map(g=>`<button class="chip ${String(S.genre)===String(g.id)?'on':''}" data-g="${g.id}">${esc(g.name)}</button>`).join('');
+  $('#genres').querySelectorAll('.chip').forEach(b=>b.onclick=()=>{S.genre=b.dataset.g;renderModes();loadMovies(true)});
+}
+async function loadMovies(reset){
+  if(reset){S.page=1;S.movies=[]}
+  $('#mnote').textContent='Loading…';
+  try{
+    const d=await api('/api/movies',{mode:S.mode,genre:S.q?'':S.genre,q:S.q,region:region(),page:S.page});
+    let res=d.results;if(S.q&&S.genre)res=res.filter(m=>m.genres.includes(+S.genre));
+    S.movies=S.movies.concat(res);S.total=d.total;
+    $('#mnote').textContent=S.movies.length?'':'No movies found.';
+    $('#mnote').insertAdjacentHTML('beforeend','');
+    renderMovies();
+  }catch(e){$('#mnote').textContent=e.message.includes('TMDB_API_KEY')?'Server setup needed: add your TMDB_API_KEY environment variable.':'Couldn’t load movies: '+e.message}
+}
+function renderMovies(){
+  $('#movies').innerHTML=S.movies.map((m,i)=>`<button class="mv" data-i="${i}"><div class="poster" style="${m.poster?`background-image:url(https://image.tmdb.org/t/p/w342${esc(m.poster)})`:''}">${m.poster?'':esc(m.title)}</div><div class="mi"><b>${esc(m.title)}</b>${esc(m.date||'TBA')}${m.rating?' · ★ '+m.rating.toFixed(1):''}</div></button>`).join('');
+  $('#movies').querySelectorAll('.mv').forEach(b=>b.onclick=()=>addWatch(S.movies[+b.dataset.i]));
+  $('#more').style.display=S.page<S.total?'inline-block':'none';
+}
+$('#more').onclick=()=>{S.page++;loadMovies(false)};
+let qt;$('#q').oninput=e=>{clearTimeout(qt);qt=setTimeout(()=>{S.q=e.target.value.trim();renderModes();loadMovies(true)},400)};
+
+/* ---------- alerts ---------- */
+function addWatch(m){
+  if(!S.theatre){toast('Pick a theatre first 👆');$('#where').scrollIntoView({behavior:'smooth'});return}
+  if(S.watches.some(w=>w.movie===m.id&&w.theatre.id===S.theatre.id))return toast('Already watching that one');
+  unlockAudio();try{if('Notification' in window&&Notification.permission==='default')Notification.requestPermission()}catch(e){}
+  const w={id:'w'+Date.now(),movie:m.id,title:m.title,theatre:{id:S.theatre.id,name:S.theatre.name},country:S.theatre.country||region(),status:'waiting',info:null};
+  S.watches.push(w);save();renderAlerts();check(w).then(()=>{save();renderAlerts()});toast('Alert set 🔔');
+}
+async function check(w){
+  if(w.status!=='waiting'||w.snoozeUntil>Date.now())return;
+  try{const a=await api('/api/availability',{movie:w.movie,country:w.country});w.info=a;w.last=Date.now();if(a.available){w.status='ready';ring(w)}}catch(e){w.err=e.message}
+}
+async function checkAll(){await Promise.all(S.watches.map(check));save();renderAlerts()}
+setInterval(checkAll,60000);
+function renderAlerts(){
+  if(!S.watches.length){$('#alerts').innerHTML='<p class="sub">No alerts yet. Tap a movie to add one.</p>';return}
+  $('#alerts').innerHTML=S.watches.map(w=>{
+    const i=w.info;let st;
+    if(w.status==='ready')st='✅ Released in '+esc(w.country)+(i&&i.date?' on '+esc(i.date.slice(0,10)):'')+' – go book!';
+    else if(i&&i.known)st='⏳ Opens '+esc(i.date.slice(0,10))+' in '+esc(w.country);
+    else st='⏳ No release date listed yet for '+esc(w.country)+' – still watching';
+    return `<div class="al ${w.status==='ready'?'ready':''}"><div><b>${esc(w.title)}</b><div class="st">${esc(w.theatre.name)}</div><div class="st">${st}</div></div><button class="x" data-id="${esc(w.id)}" aria-label="Remove alert">×</button></div>`}).join('');
+  $('#alerts').querySelectorAll('.x').forEach(b=>b.onclick=()=>{S.watches=S.watches.filter(w=>w.id!==b.dataset.id);save();renderAlerts()});
+}
+
+/* ---------- alarm ---------- */
+function unlockAudio(){try{ctx=ctx||new(window.AudioContext||window.webkitAudioContext)();if(ctx.state==='suspended')ctx.resume()}catch(e){}}
+function tone(f,t0,d,type,v){const o=ctx.createOscillator(),g=ctx.createGain(),n=ctx.currentTime+t0;o.type=type||'sine';o.frequency.value=f;g.gain.setValueAtTime(.0001,n);g.gain.exponentialRampToValueAtTime(v||.3,n+.02);g.gain.exponentialRampToValueAtTime(.0001,n+d);o.connect(g);g.connect(ctx.destination);o.start(n);o.stop(n+d+.05)}
+function cycle(){
+  if(S.snd&&ctx){try{
+    if(S.tone==='siren'){const o=ctx.createOscillator(),g=ctx.createGain(),n=ctx.currentTime;o.type='sawtooth';g.gain.value=.18;o.frequency.setValueAtTime(600,n);o.frequency.linearRampToValueAtTime(1000,n+.5);o.frequency.linearRampToValueAtTime(600,n+1);o.connect(g);g.connect(ctx.destination);o.start();o.stop(n+1)}
+    else if(S.tone==='beep'){[0,.25,.5].forEach(t=>tone(1000,t,.15,'square',.2))}
+    else{[523,659,784,1047].forEach((f,i)=>tone(f,i*.18,.5,'sine',.3))}
+  }catch(e){}}
+  try{navigator.vibrate&&navigator.vibrate([300,150,300])}catch(e){}
+}
+function ring(w){
+  ringing=w;$('#aT').textContent=w.title+' is out!';$('#aS').textContent=w.theatre.name;$('#alarm').classList.add('show');
+  unlockAudio();cycle();clearInterval(ringTimer);ringTimer=setInterval(cycle,1200);
+  try{if('Notification' in window&&Notification.permission==='granted')new Notification('Now showing: '+w.title,{body:w.theatre.name})}catch(e){}
+  document.title='🔔 '+w.title+' – out now!';
+}
+function stopRing(){clearInterval(ringTimer);$('#alarm').classList.remove('show');document.title='Showwatch – theatre & movie alerts';try{navigator.vibrate&&navigator.vibrate(0)}catch(e){}}
+$('#aStop').onclick=()=>{stopRing();ringing=null};
+$('#aSnz').onclick=()=>{if(ringing&&!ringing.test){ringing.status='waiting';ringing.snoozeUntil=Date.now()+60000;save();renderAlerts()}stopRing();ringing=null};
+$('#test').onclick=()=>{unlockAudio();ring({title:'Test movie',theatre:{name:'Your theatre'},test:true})};
+$('#tone').onchange=e=>{S.tone=e.target.value;save()};
+$('#snd').onchange=e=>{S.snd=e.target.checked;save()};
+
+/* ---------- boot ---------- */
+(async()=>{
+  load();$('#tone').value=S.tone;$('#snd').checked=S.snd;
+  if(S.theatre){renderChosen();$('#where').textContent='Selected: search again to change theatre.'}
+  renderAlerts();renderModes();
+  try{S.genres=await api('/api/genres');renderModes()}catch(e){}
+  loadMovies(true);checkAll();
+})();
+</script>
+</body>
+</html>
